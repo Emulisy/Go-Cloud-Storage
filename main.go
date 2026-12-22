@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"goCloudStorage/auth"
 	"goCloudStorage/cache"
 	"goCloudStorage/db"
+	"goCloudStorage/files"
 	"goCloudStorage/handler"
 	"goCloudStorage/storage"
+	"goCloudStorage/webdav"
 	"log"
 	"net/http"
 	"os"
@@ -40,9 +43,21 @@ func main() {
 		log.Fatal(err)
 	}
 
-	registerRoutes(http.DefaultServeMux)
-
-	err := http.ListenAndServe(":8080", nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := db.Backfill(ctx); err != nil {
+		log.Fatal(err)
+	}
+	if err := files.StartCleanup(ctx); err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerRoutes(mux)
+	routes, err := webdav.Wrap(mux)
+	if err != nil {
+		log.Fatal(err)
+	}
+	err = http.ListenAndServe(":8080", routes)
 	if err != nil {
 		fmt.Printf("Failed to start server: %s", err.Error())
 	}

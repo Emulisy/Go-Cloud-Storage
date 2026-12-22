@@ -16,6 +16,7 @@ import (
 	"goCloudStorage/auth"
 	"goCloudStorage/cache"
 	"goCloudStorage/db"
+	"goCloudStorage/files"
 	"goCloudStorage/storage"
 	"goCloudStorage/util"
 
@@ -512,6 +513,12 @@ func UploadCompleteHandler(w http.ResponseWriter, r *http.Request, user auth.Use
 	// 4. S3 assembles the object. Stream it back only to preserve SHA-256
 	// verification before shared content is recorded in MySQL; no local files.
 	store := storage.Store()
+	// Keep a completed object available while the Redis session can be
+	// retried, then reconcile it if MySQL never adopted the key.
+	if err := db.TrackMultipart(ctx, store.Address(info["object_key"]), fileHash); err != nil {
+		http.Error(w, "Unable to track upload", 500)
+		return
+	}
 	completeErr := store.CompleteMultipartUpload(ctx, info["object_key"], uploadID, parts)
 	object, err := store.GetObject(ctx, info["object_key"])
 	if err != nil {
@@ -545,29 +552,18 @@ func UploadCompleteHandler(w http.ResponseWriter, r *http.Request, user auth.Use
 	storedFile.Hash = verifiedHash
 	storedFile.Size = object.Size
 
-	contentCreated, err := db.StoreUserFile(
-		user.UserID,
-		fileName,
-		storedFile,
-	)
+	err = files.Add(ctx, user.UserID, fileName, storedFile)
 	if err != nil {
+		if writeConflict(w, err) {
+			return
+		}
 		// Retain the object when the database commit outcome is uncertain.
 		log.Printf("failed to store user file; retained %q for reconciliation: %v", storedFile.Addr, err)
 		http.Error(w, "failed to save uploaded file", http.StatusInternalServerError)
 		return
 	}
 
-	if !contentCreated {
-		// A retried completion may already have committed this exact object.
-		shared, err := db.GetStoredFile(storedFile.Hash)
-		if err != nil {
-			log.Printf("Check redundant S3 object %q: %v", storedFile.Addr, err)
-		} else if shared.Addr != storedFile.Addr {
-			if err := removeStoredFile(ctx, storedFile.Addr); err != nil {
-				log.Printf("Remove redundant S3 object %q: %v", storedFile.Addr, err)
-			}
-		}
-	}
+	files.Finish(storedFile)
 
 	// Retire the upload; chunk bytes were stored only in S3.
 	if err := redisClient.Del(ctx, sessionKey, chunkKey).Err(); err != nil {

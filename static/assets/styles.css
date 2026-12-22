@@ -322,6 +322,23 @@ progress:not([value]) { opacity:.6; }
 .profile-info p { font-size:13px; margin-top:4px; overflow-wrap:anywhere; }
 .account-form+.account-form { padding-top:24px; margin-top:24px; }
 .account-form input { max-width:480px; }
+.dav-card { min-width:0; overflow-wrap:anywhere; }
+#dav-panel>form,#dav-panel>section,#dav-result { margin-top:24px; padding-top:24px; border-top:1px solid var(--border); }
+.dav-card h3+.field-hint,.dav-card .status { margin-top:6px; }
+.dav-line { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.dav-line>div { min-width:0; flex:1 1 140px; }
+.dav-line strong,.dav-line span:not(.sr-only) { display:block; }
+.dav-line span:not(.sr-only) { color:var(--secondary); font-size:14px; }
+.dav-card .button-ghost { min-height:44px; padding:10px 12px; color:var(--accent); }
+.dav-card .button.danger { color:var(--danger); }
+#dav-folder-form .dav-line { align-items:flex-end; }
+#dav-password-form>.field,#dav-password-form>button,#dav-secret { margin-top:16px; }
+.dav-card :is(input,select) { min-width:0; font-size:16px; }
+.dav-card :is(input,select):user-invalid { border-color:var(--danger); }
+#dav-result { padding:16px; background:var(--accent-subtle); border-radius:var(--radius-block); }
+#dav-secret[readonly] { background:white; font-family:var(--mono); }
+#dav-list { padding:0; margin:0; list-style:none; }
+#dav-list li { padding-top:12px; border-top:1px solid var(--border); }
 .account-facts { margin:0; padding:16px 32px; background:white; border-radius:var(--radius-block); display:grid; gap:4px; }
 .account-facts>div { display:grid; grid-template-columns:100px minmax(0,1fr); gap:16px; padding:16px 0; font-size:13px; }
 .account-facts dt { color:var(--secondary); }

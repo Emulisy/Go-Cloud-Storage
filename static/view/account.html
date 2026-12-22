@@ -6,7 +6,7 @@
   <meta name="description" content="GoCloud — a considered space for your files.">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="preload" href="/assets/outfit-variable.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/assets/styles.css?v=13">
+  <link rel="stylesheet" href="/assets/styles.css?v=14">
   <title>Account — GoCloud</title>
 </head>
 <body class="app-page" data-page="account">
@@ -26,13 +26,83 @@
   </div>
 </aside><button class="sidebar-backdrop" type="button" data-close-sidebar aria-label="Close navigation" tabindex="-1" hidden></button>
 <main class="app-main" id="main-content" tabindex="-1"><header class="topbar"><div class="breadcrumbs"><button class="button button-ghost icon-button mobile-toggle" id="sidebar-toggle" type="button" aria-label="Open navigation" aria-controls="app-sidebar" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><span>Personal workspace</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="breadcrumb-current">Account</span></div><div class="topbar-end"><span class="workspace-private"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Your workspace</span><a class="topbar-account" href="/file/account" aria-label="Your account"><span class="user-avatar" data-avatar aria-hidden="true"></span></a></div></header><div class="page-notice"><p id="page-status" class="status" role="status" aria-live="polite"></p></div><section class="content content-settings"><div class="page-heading"><div><p class="eyebrow">THE DETAILS THAT MAKE IT YOURS</p><h1>Account<span class="heading-dot">.</span></h1><p>Your profile, your sign-in, your workspace.</p></div></div>
-  <nav class="settings-tabs" aria-label="Account sections"><a href="#profile-title">Profile</a><a href="#security-title">Password</a><a href="#details-title">Account details</a></nav><section class="settings-section" aria-labelledby="profile-title"><div class="settings-description"><h2 id="profile-title">Profile</h2><p>Your name and contact email.</p></div><div class="card settings-card"><div class="profile-header"><span class="profile-avatar" data-avatar aria-hidden="true"></span><div class="profile-info"><h3 data-username>Account</h3><p class="profile-email"></p></div></div>
+  <nav class="settings-tabs" aria-label="Account sections"><a href="#profile-title">Profile</a><a href="#security-title">Password</a><a href="#webdav-title">WebDAV</a><a href="#details-title">Account details</a></nav><section class="settings-section" aria-labelledby="profile-title"><div class="settings-description"><h2 id="profile-title">Profile</h2><p>Your name and contact email.</p></div><div class="card settings-card"><div class="profile-header"><span class="profile-avatar" data-avatar aria-hidden="true"></span><div class="profile-info"><h3 data-username>Account</h3><p class="profile-email"></p></div></div>
     <form class="account-form" data-update="name" id="name-form"><fieldset disabled><legend class="sr-only">Display name</legend><div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="userName" minlength="3" maxlength="64" autocomplete="nickname" required></div><button class="button button-secondary" type="submit">Save name</button><p class="status" role="status"></p></fieldset></form>
     <form class="account-form" data-update="email" id="email-form"><fieldset disabled><legend class="sr-only">Contact email</legend><div class="field"><label for="profile-email">Email address</label><input id="profile-email" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required></div><button class="button button-secondary" type="submit">Save email</button><p class="status" role="status"></p></fieldset></form>
   </div></section>
   <section class="settings-section" aria-labelledby="security-title"><div class="settings-description"><h2 id="security-title">Password</h2><p>Choose a password you don’t use elsewhere.</p></div><div class="card settings-card"><form data-update="password" id="password-form" class="account-form"><fieldset disabled><legend class="sr-only">Change password</legend><div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" name="currentPwd" autocomplete="current-password" minlength="5" maxlength="72" required></div><div class="field"><label for="new-password">New password</label><input id="new-password" type="password" name="newPwd" autocomplete="new-password" minlength="5" maxlength="72" required></div><div class="field"><label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" name="confirmPassword" autocomplete="new-password" required></div><button class="button button-secondary" type="submit">Update password</button><p class="status" role="status"></p></fieldset></form></div></section>
+  <section class="settings-section" aria-labelledby="webdav-title">
+    <div class="settings-description">
+      <h2 id="webdav-title">WebDAV</h2>
+      <p>Connect a sync app with your email and a separate app password.</p>
+    </div>
+    <div class="card settings-card dav-card">
+      <p id="dav-state" class="status" role="status">Checking WebDAV availability…</p>
+      <div id="dav-panel" hidden>
+        <h3>Connection details</h3>
+        <p class="field-hint">Use this address in every app. The app password opens its folder automatically. Leave the folder name out of the address.</p>
+        <div class="dav-line">
+          <div><strong>Server address</strong><span id="dav-url"></span></div>
+          <button type="button" class="button button-ghost" command="--copy" commandfor="dav-url">Copy<span class="sr-only"> server address</span></button>
+        </div>
+        <div class="dav-line">
+          <div><strong>Username</strong><span id="dav-email" class="profile-email"></span></div>
+          <button type="button" class="button button-ghost" command="--copy" commandfor="dav-email">Copy<span class="sr-only"> username</span></button>
+        </div>
+        <form id="dav-folder-form" method="post" action="/api/users/me/webdav/directories" aria-labelledby="dav-folder-title">
+          <h3 id="dav-folder-title">New sync folder</h3>
+          <p class="field-hint" id="dav-folder-help">Use / for nested folders. Missing parents are created automatically. You can also choose an existing folder below.</p>
+          <div class="dav-line">
+            <div class="field">
+              <label for="dav-path">Folder path</label>
+              <input id="dav-path" name="path" placeholder="Apps/Reading" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-describedby="dav-folder-help">
+            </div>
+            <button type="submit" class="button button-secondary">Create folder</button>
+          </div>
+          <p class="status" role="status"></p>
+        </form>
+        <form id="dav-password-form" method="post" action="/api/users/me/app-passwords" aria-labelledby="dav-password-title">
+          <h3 id="dav-password-title">New app password</h3>
+          <div class="field">
+            <label for="dav-label">App or device name</label>
+            <input id="dav-label" name="label" placeholder="Reading app on my phone" autocomplete="off" required maxlength="100">
+          </div>
+          <div class="field">
+            <label for="dav-scope">Access</label>
+            <select id="dav-scope" name="scope" aria-describedby="dav-access-help">
+              <option value="folder">Only the selected folder</option>
+              <option value="all">All files</option>
+            </select>
+            <p id="dav-access-help" class="field-hint"></p>
+          </div>
+          <div class="field" id="dav-picker">
+            <label for="dav-directory">Sync folder</label>
+            <select id="dav-directory" name="scopeEntryId" required></select>
+          </div>
+          <button type="submit" class="button button-primary">Create app password</button>
+          <p class="status" role="status"></p>
+        </form>
+        <div id="dav-result" hidden>
+          <h3>Copy your app password now</h3>
+          <p class="field-hint" id="dav-result-help">You won’t be able to view it again after closing this message.</p>
+          <input id="dav-secret" aria-label="New app password" aria-describedby="dav-result-help" readonly autocomplete="off" spellcheck="false">
+          <div class="dav-line">
+            <button type="button" class="button button-primary" command="--copy" commandfor="dav-secret">Copy password</button>
+            <button id="dav-dismiss" type="button" class="button button-ghost">Done</button>
+          </div>
+        </div>
+        <section aria-labelledby="dav-list-title">
+          <h3 id="dav-list-title">App passwords</h3>
+          <p class="field-hint">Revoking a password disconnects its apps and keeps your files.</p>
+          <p id="dav-list-status" class="status" role="status"></p>
+          <ul id="dav-list"></ul>
+        </section>
+      </div>
+    </div>
+  </section>
   <section class="settings-section" aria-labelledby="details-title"><div class="settings-description"><h2 id="details-title">Account details</h2><p>Your account activity.</p></div><dl class="card account-facts"><div><dt>Email</dt><dd id="account-email">—</dd></div><div><dt>Created</dt><dd id="account-signup">—</dd></div><div><dt>Last active</dt><dd id="account-active">—</dd></div></dl></section>
 </section></main></div>
 <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 <script type="module" src="/assets/app.js?v=16"></script>
+<script type="module" src="/assets/controllers/webdav.js?v=1"></script>
 </body></html>

@@ -177,10 +177,19 @@ func unsignedPayload(o *s3.Options) {
 
 // GetObject returns a streaming download. The caller must close Object.Body.
 func (s *S3Store) GetObject(ctx context.Context, key string) (*Object, error) {
+	return s.GetRange(ctx, key, "")
+}
+
+// GetRange opens a byte range without downloading the prefix.
+func (s *S3Store) GetRange(ctx context.Context, key, byteRange string) (*Object, error) {
 	if err := s.validate(ctx, key); err != nil {
 		return nil, err
 	}
-	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+	var requested *string
+	if byteRange != "" {
+		requested = &byteRange
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Range: requested,
 		Bucket: aws.String(s.bucket), Key: aws.String(key),
 	})
 	if err != nil {

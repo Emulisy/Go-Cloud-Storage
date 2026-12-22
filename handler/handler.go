@@ -16,7 +16,9 @@ import (
 
 	"goCloudStorage/auth"
 	"goCloudStorage/db"
+	"goCloudStorage/files"
 	"goCloudStorage/storage"
+	"golang.org/x/net/webdav"
 )
 
 // GetFileMetaHandler returns the signed-in user's file metadata as JSON.
@@ -167,7 +169,10 @@ func FileUpdateHandler(w http.ResponseWriter, r *http.Request, user auth.User) {
 		return
 	}
 
-	if err := db.RenameUserFile(user.UserID, newFileName, userFileID); err != nil {
+	if err := files.ChangeByID(r.Context(), user.UserID, userFileID, newFileName); err != nil {
+		if writeConflict(w, err) {
+			return
+		}
 		if errors.Is(err, db.ErrUserFileNotFound) {
 			http.Error(w, "File not found", http.StatusNotFound)
 			return
@@ -210,8 +215,11 @@ func FileDelHandler(w http.ResponseWriter, r *http.Request, user auth.User) {
 		return
 	}
 
-	cleanupPath, err := db.DeleteUserFile(user.UserID, userFileID)
+	err = files.ChangeByID(r.Context(), user.UserID, userFileID, "")
 	if err != nil {
+		if writeConflict(w, err) {
+			return
+		}
 		if errors.Is(err, db.ErrUserFileNotFound) {
 			http.Error(w, "File not found", http.StatusNotFound)
 			return
@@ -220,14 +228,6 @@ func FileDelHandler(w http.ResponseWriter, r *http.Request, user auth.User) {
 		log.Printf("failed to delete user file: %v", err)
 		http.Error(w, "Unable to delete file", http.StatusInternalServerError)
 		return
-	}
-
-	if cleanupPath != "" {
-		if err := removeStoredFile(r.Context(), cleanupPath); err != nil {
-			// The database deletion is already committed, so this is an orphaned-file
-			// cleanup failure rather than a failed user deletion.
-			log.Printf("failed to remove unreferenced file %q: %v", cleanupPath, err)
-		}
 	}
 
 	w.WriteHeader(http.StatusNoContent)
@@ -250,4 +250,16 @@ func removeStoredFile(ctx context.Context, addr string) error {
 		return err
 	}
 	return nil
+}
+
+func writeConflict(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, webdav.ErrLocked):
+		http.Error(w, "file locked", 423)
+	case errors.Is(err, db.ErrQuota):
+		http.Error(w, "storage quota exceeded", 507)
+	default:
+		return false
+	}
+	return true
 }

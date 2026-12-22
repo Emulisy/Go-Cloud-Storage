@@ -25,6 +25,11 @@ services:
     container_name: cloudstorage-app
 
     environment:
+      WEBDAV_ENABLED: ${WEBDAV_ENABLED:-false}
+      WEBDAV_PREFIX: ${WEBDAV_PREFIX:-/dav/}
+      WEBDAV_LOCK_BACKEND: ${WEBDAV_LOCK_BACKEND:-memory}
+      WEBDAV_TRUST_PROXY: "true"
+      STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-0}
       MYSQL_ADDR: mysql:3306
       MYSQL_DATABASE: ${MYSQL_DATABASE:?Set MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER}

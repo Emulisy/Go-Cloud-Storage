@@ -51,15 +51,41 @@ jobs:
           cd /opt/gocloudstorage
 
           test -s .env
+          # Preserve existing VM credentials and any explicit operator opt-out.
+          if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?WEBDAV_ENABLED[[:space:]]*=' .env; then
+            printf '\nWEBDAV_ENABLED=true\n' >> .env
+          fi
           docker compose config --quiet
           docker compose pull caddy mysql redis
           # SSH supplies this script on stdin; validation must not consume it.
           docker compose run --rm --no-deps -T --interactive=false caddy \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
-          docker compose up -d --build --remove-orphans --wait --wait-timeout 120
+          docker compose build app </dev/null
+          docker compose up -d --wait --wait-timeout 120 mysql redis </dev/null
+          # Back up once, outside the rsync destination, before the DAV upgrade.
+          scoped=$(docker compose exec -T mysql sh -c \
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE" -BN' \
+            <<< "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='tbl_app_password' AND column_name='scope_entry_id'")
+          if [[ "$scoped" == 0 ]]; then
+            backup_dir="$HOME/.local/state/gocloudstorage"
+            install -d -m 700 "$backup_dir"
+            backup=$(mktemp "$backup_dir/pre-webdav-XXXXXXXX.sql")
+            docker compose exec -T mysql sh -c \
+              'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --single-transaction --no-tablespaces --hex-blob --set-gtid-purged=OFF "$MYSQL_DATABASE"' \
+              </dev/null > "$backup"
+            test -s "$backup"
+          fi
+          docker compose stop app </dev/null
           docker compose exec -T mysql sh -c \
             'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --user=root --database="$MYSQL_DATABASE"' \
             < doc/migrations/001_file_list_indexes.sql
+          docker compose exec -T mysql sh -c \
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --user=root --database="$MYSQL_DATABASE"' \
+            < doc/migrations/002_webdav.sql
+          docker compose exec -T mysql sh -c \
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --user=root --database="$MYSQL_DATABASE"' \
+            < doc/migrations/003_webdav_scope.sql
+          docker compose up -d --remove-orphans --wait --wait-timeout 120 </dev/null
           docker compose ps
 
           # A healthy container can still be running an older UI image.
@@ -101,6 +127,7 @@ jobs:
           /assets/controllers/files.js static/assets/controllers/files.js
           /assets/controllers/session.js static/assets/controllers/session.js
           /assets/controllers/upload.js static/assets/controllers/upload.js
+          /assets/controllers/webdav.js static/assets/controllers/webdav.js
           /assets/requests/files.js static/assets/requests/files.js
           /assets/requests/http.js static/assets/requests/http.js
           /assets/requests/uploads.js static/assets/requests/uploads.js
