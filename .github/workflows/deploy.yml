@@ -1,29 +1,55 @@
-name: Deploy to Azure VM
+name: Deploy to GCP VM
 
 on:
+  pull_request:
   push:
     branches:
       - main
   workflow_dispatch:
 
-concurrency:
-  group: production-deploy
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -mod=readonly -race ./...
+      - name: Check browser modules
+        run: find static/assets -name '*.js' -exec sh -ec 'for file do node --input-type=module --check < "$file"; done' sh {} +
+      - name: Build application image
+        run: docker build -f dockerfile -t gocloudstorage:ci .
+
   deploy:
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: production
+    env:
+      SSH_HOST: ${{ secrets.GCP_VM_HOST }}
+      SSH_USER: ${{ secrets.GCP_VM_USER }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Configure SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.AZURE_VM_SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.AZURE_VM_SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.GCP_VM_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.GCP_VM_SSH_KNOWN_HOSTS }}
         run: |
+          : "${SSH_HOST:?Missing VM host}" "${SSH_USER:?Missing VM user}"
+          : "${SSH_PRIVATE_KEY:?Missing SSH key}" "${SSH_KNOWN_HOSTS:?Missing SSH host keys}"
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -31,10 +57,10 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload application files
-        env:
-          SSH_HOST: ${{ secrets.AZURE_VM_HOST }}
-          SSH_USER: ${{ secrets.AZURE_VM_USER }}
         run: |
+          [[ "$SSH_HOST" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || exit 1
+          ssh -i ~/.ssh/id_ed25519 "$SSH_USER@$SSH_HOST" \
+            "cd /opt/gocloudstorage && grep -qxF 'GCP_EXTERNAL_IP=$SSH_HOST' .env && grep -qxF 'COMPOSE_FILE=compose.yaml:compose.gcp.yaml' .env"
           rsync -az --delete \
             --exclude '.git/' \
             --exclude '.env' \
@@ -42,9 +68,6 @@ jobs:
             ./ "$SSH_USER@$SSH_HOST:/opt/gocloudstorage/"
 
       - name: Deploy application
-        env:
-          SSH_HOST: ${{ secrets.AZURE_VM_HOST }}
-          SSH_USER: ${{ secrets.AZURE_VM_USER }}
         run: |
           ssh -i ~/.ssh/id_ed25519 "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
           set -Eeuo pipefail
@@ -100,10 +123,9 @@ jobs:
           REMOTE
 
       - name: Verify public UI matches this commit
-        env:
-          APP_URL: https://emulisygocloud.southeastasia.cloudapp.azure.com
         run: |
           set -Eeuo pipefail
+          APP_URL="https://$SSH_HOST"
           while read -r route file; do
             response=$(mktemp)
             curl --fail --silent --show-error \

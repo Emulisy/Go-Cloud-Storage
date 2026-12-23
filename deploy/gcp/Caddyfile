@@ -1,0 +1,13 @@
+{
+	# Clients connecting to an IP usually omit TLS SNI.
+	default_sni {$GCP_EXTERNAL_IP}
+}
+
+{$GCP_EXTERNAL_IP} {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	reverse_proxy app:8080
+}

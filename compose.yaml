@@ -2,13 +2,15 @@ services:
   caddy:
     image: caddy:2.11.4-alpine
     container_name: cloudstorage-caddy
+    environment:
+      GCP_EXTERNAL_IP: ${GCP_EXTERNAL_IP:-}
 
     ports:
       - "80:80"
       - "443:443"
 
     volumes:
-      - ./deploy:/etc/caddy:ro
+      - ${CADDY_CONFIG_DIR:-./deploy}:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
 
@@ -77,7 +79,8 @@ services:
       - ./doc/table.sql:/docker-entrypoint-initdb.d/01-tables.sql:ro
 
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      # MySQL's temporary initialization server accepts socket connections only.
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1 FROM tbl_file LIMIT 0"']
       interval: 10s
       timeout: 5s
       retries: 10

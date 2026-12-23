@@ -159,6 +159,10 @@ fieldset { display:flex; flex-direction:column; align-items:flex-start; gap:20px
 .files-table td:first-child { border-left:4px solid transparent; padding-left:20px; }
 .files-table tr.is-selected td:first-child { border-left-color:var(--primary); }
 .file-cell { display:flex; align-items:center; min-width:0; gap:12px; }
+.file-cell input[type=checkbox] { width:18px; height:18px; min-height:0; padding:0; flex:none; margin:0; accent-color:var(--primary); cursor:pointer; }
+.file-cell input[type=checkbox]:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.selection-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px; }
+.selection-actions span { margin-right:auto; }
 .file-type { width:40px; height:44px; flex-shrink:0; display:grid; place-items:center; color:var(--foreground); background:var(--muted); border-radius:var(--radius); }
 .file-type .icon { width:20px; height:20px; }
 .file-type.type-document { color:white; background:var(--primary); }

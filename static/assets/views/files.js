@@ -4,6 +4,7 @@ import { downloadURL } from "../config.js?v=14";
 export function createFilesView({ onRename, onDelete, onRefresh }) {
   let allFiles = null, page = 1, selectedId = null, editingId = null;
   let pendingDelete = null, detailTrigger = null, deleteTrigger = null;
+  const checkedIds = new Set();
   const pageSize = 20, rows = $("#file-rows"), detailPanel = $("#detail-panel");
   function paintTotals() {
     if (!allFiles) return;
@@ -103,9 +104,15 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
   }
 
   const dialog = $("#file-dialog");
-  function confirmDelete(file, trigger) {
-    pendingDelete = file; deleteTrigger = trigger;
-    $("#dialog-title").textContent = `Delete “${file.fileName}”?`;
+  function describeDelete(files) {
+    const label = files.length === 1 ? `“${files[0].fileName}”` : `${files.length} files`;
+    $("#dialog-title").textContent = `Delete ${label}?`;
+    $("#dialog-description").textContent = "Selected files will be removed from your workspace. This cannot be undone.";
+    $("#dialog-submit").textContent = files.length === 1 ? "Delete file" : `Delete ${files.length} files`;
+  }
+  function confirmDelete(files, trigger) {
+    pendingDelete = files; deleteTrigger = trigger;
+    describeDelete(files);
     status($("#dialog-status"));
     dialog.showModal();
   }
@@ -115,20 +122,36 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
     $("#file-action-form").addEventListener("submit", async event => {
       event.preventDefault();
       if (!pendingDelete || $("#dialog-submit").disabled) return;
-      const file = pendingDelete;
+      const files = pendingDelete;
       $("#dialog-submit").disabled = $("#dialog-cancel").disabled = true;
       $("#dialog-submit").textContent = "Deleting…";
-      try {
-        await onDelete(file.id);
-        allFiles = allFiles.filter(item => item.id !== file.id);
-        if (selectedId === file.id) closeDetails(false);
-        pendingDelete = null; dialog.close(); paintTotals(); renderFiles();
-        $("#refresh-files").focus(); toast(`Deleted “${file.fileName}”.`);
-      } catch (error) { status($("#dialog-status"), error.message, true); }
-      finally {
-        $("#dialog-submit").disabled = $("#dialog-cancel").disabled = false;
-        $("#dialog-submit").textContent = "Delete file";
+      const deleted = new Set(), failed = [];
+      let firstError;
+      for (const file of files) {
+        try {
+          await onDelete(file.id);
+          deleted.add(file.id);
+          checkedIds.delete(file.id);
+        } catch (error) {
+          failed.push(file);
+          firstError ??= error.message;
+        }
       }
+      allFiles = allFiles.filter(file => !deleted.has(file.id));
+      if (deleted.has(selectedId)) closeDetails(false);
+      paintTotals(); renderFiles();
+      $("#dialog-submit").disabled = $("#dialog-cancel").disabled = false;
+      if (failed.length) {
+        pendingDelete = failed;
+        describeDelete(failed);
+        status($("#dialog-status"), `${deleted.size} deleted. Could not delete “${failed[0].fileName}”: ${firstError} Retry or cancel.`, true);
+      } else {
+        pendingDelete = null;
+        dialog.close();
+        $("#refresh-files").focus();
+        toast(files.length === 1 ? `Deleted “${files[0].fileName}”.` : `Deleted ${files.length} files.`);
+      }
+      if (deleted.size) onRefresh();
     });
   }
 
@@ -151,7 +174,7 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
       button.className = "row-action" + (kind === "Delete" ? " danger" : "");
       button.setAttribute("role", "menuitem"); button.setAttribute("aria-label", `${kind} ${file.fileName}`);
       button.append(makeIcon(kind.toLowerCase()), document.createTextNode(kind));
-      button.addEventListener("click", () => { menu.open = false; kind === "Rename" ? beginRename(file) : confirmDelete(file, trigger); });
+      button.addEventListener("click", () => { menu.open = false; kind === "Rename" ? beginRename(file) : confirmDelete([file], trigger); });
       panel.append(button);
     }
     menu.append(trigger, panel);
@@ -170,6 +193,15 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
     });
     menu.addEventListener("focusout", event => { if (!menu.contains(event.relatedTarget)) menu.open = false; });
     return menu;
+  }
+
+  function updateSelection() {
+    const boxes = [...rows.querySelectorAll('input[type="checkbox"]')];
+    const count = boxes.filter(box => box.checked).length;
+    $("#select-page").checked = count > 0 && count === boxes.length;
+    $("#select-page").indeterminate = count > 0 && count < boxes.length;
+    $("#selection-actions").hidden = checkedIds.size === 0;
+    $("#selection-count").textContent = `${checkedIds.size} selected`;
   }
 
   function renderFiles(arrivingIds = new Set()) {
@@ -191,7 +223,15 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
       name.setAttribute("aria-controls", "detail-panel"); name.setAttribute("aria-expanded", String(file.id === selectedId));
       name.addEventListener("click", () => showDetails(file, name));
       const sub = document.createElement("span"); sub.className = "file-subtitle"; sub.textContent = meta.description;
-      copy.append(name, sub); wrap.append(type, copy); cell.append(wrap); row.append(cell);
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = checkedIds.has(file.id);
+      box.setAttribute("aria-label", `Select ${file.fileName}`);
+      box.addEventListener("change", () => {
+        if (box.checked) checkedIds.add(file.id); else checkedIds.delete(file.id);
+        updateSelection();
+      });
+      copy.append(name, sub); wrap.append(box, type, copy); cell.append(wrap); row.append(cell);
       const time = new Date(file.uploadAt);
       const uploaded = Number.isNaN(time.getTime()) ? "—" : time.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
       for (const [label, value] of [["Size", sizeLabel(file.fileSize)], ["Uploaded", uploaded]]) {
@@ -211,9 +251,23 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
     $("#pager").hidden = pages === 1;
     $("#page-label").textContent = `${page} / ${pages}`;
     $("#previous-page").disabled = page === 1; $("#next-page").disabled = page === pages;
+    updateSelection();
   }
 
   if (rows) {
+    $("#select-page").addEventListener("change", event => {
+      for (const file of allFiles.slice((page - 1) * pageSize, page * pageSize)) {
+        if (event.target.checked) checkedIds.add(file.id); else checkedIds.delete(file.id);
+      }
+      renderFiles();
+    });
+    $("#clear-selection").addEventListener("click", () => {
+      checkedIds.clear(); renderFiles(); $("#select-page").focus();
+    });
+    $("#delete-selected").addEventListener("click", event => {
+      const files = allFiles.filter(file => checkedIds.has(file.id));
+      if (files.length) confirmDelete(files, event.currentTarget);
+    });
     $("#previous-page").addEventListener("click", () => { page--; renderFiles(); });
     $("#next-page").addEventListener("click", () => { page++; renderFiles(); });
     $("#refresh-files").addEventListener("click", () => onRefresh());
@@ -224,7 +278,7 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
     });
     $("#detail-delete").addEventListener("click", event => {
       const file = allFiles.find(item => item.id === selectedId);
-      if (file) confirmDelete(file, event.currentTarget);
+      if (file) confirmDelete([file], event.currentTarget);
     });
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && !detailPanel.hidden && !dialog.open && editingId === null) closeDetails();
@@ -236,6 +290,8 @@ export function createFilesView({ onRename, onDelete, onRefresh }) {
       allFiles = files; if (resetPage) page = 1;
       paintTotals();
       if (!rows) return;
+      const liveIds = new Set(files.map(file => file.id));
+      for (const id of checkedIds) if (!liveIds.has(id)) checkedIds.delete(id);
       const selected = allFiles.find(file => file.id === selectedId);
       if (selected) showDetails(selected, null, false); else closeDetails(false);
       renderFiles(arrivingIds);

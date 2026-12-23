@@ -2,10 +2,11 @@
 
 GoCloudStorage is a personal file storage app built with Go. Upload, download, rename, and delete files in a browser, pause and resume large transfers, and reuse matching files without uploading them again. MySQL stores account and file metadata, Redis tracks multipart uploads, and MinIO stores file contents.
 
-[Azure deployment](https://emulisygocloud.southeastasia.cloudapp.azure.com) · [Run locally with MinIO](#run-locally-with-minio) · [Deploy to Azure](#deploy-to-azure) · [Architecture and API](architecture.md)
+[Run locally with MinIO](#run-locally-with-minio) · [Deploy to Google Compute Engine](#deploy-to-google-compute-engine) · [Architecture and API](architecture.md)
 
 ## Features
 
+- **Bulk deletion.** Select individual files or use the Name column checkbox to select the current page. Selections carry across pages. Choose **Delete selected** to review the count and confirm. If a file cannot be deleted, the dialog lets you retry the remaining files.
 - **Personal workspace.** Manage files and account details from a browser. Passwords are hashed with bcrypt, and signed JWT cookies authenticate requests.
 - **Resumable transfers.** The browser uploads new files over 5 MiB in 5 MiB parts, with a smaller final part when needed. Redis records completed parts so you can reselect the same file and resume. Each successful part extends the session for 24 hours.
 - **Deduplication by content.** The app checks the SHA-256 digest and size to reuse matching content. MySQL keeps filenames and ownership separate from the shared object, so deleting a file preserves the object while another reference exists.
@@ -75,23 +76,9 @@ The browser uses HTML, CSS, and native JavaScript modules served by Go's `net/ht
 
 See the [architecture and HTTP API reference](architecture.md) for the data model, upload sequence, endpoint details, and deployment considerations.
 
-## Deploy to Azure
+## Deploy to Google Compute Engine
 
-The included deployment uses Docker Compose on an Ubuntu Azure VM. Caddy terminates HTTPS and forwards requests to the Go container. MySQL and Redis publish ports on VM loopback for diagnostics.
-
-1. Point a DNS hostname at the VM and allow inbound HTTP and HTTPS on ports 80 and 443 and SSH from your deployment runner. For a new hostname, update the site address in [`deploy/Caddyfile`](deploy/Caddyfile) and `APP_URL` in the [deployment workflow](.github/workflows/deploy.yml).
-2. Clone the repository on the VM and run `sudo bash deploy/setup-server.sh` from that checkout. The script installs Docker and Compose, copies the checkout to `/opt/gocloudstorage`, and creates a protected `.env` there. Reconnect over SSH after setup so Docker group membership takes effect.
-3. Fill in `/opt/gocloudstorage/.env` using [`.env.example`](.env.example). If you're using the bundled MinIO service, [start MinIO and provision its bucket](#bundled-minio-service) on the VM, then set `COMPOSE_PROFILES=minio` in `.env`. From `/opt/gocloudstorage`, run `docker compose config --quiet` to validate the configuration.
-4. Configure these GitHub Actions secrets for the `production` environment, then run **Deploy to Azure VM** manually or push to `main`.
-
-   | Secret | Value |
-   | --- | --- |
-   | `AZURE_VM_HOST` | VM hostname used for SSH. |
-   | `AZURE_VM_USER` | VM user with access to Docker and `/opt/gocloudstorage`. |
-   | `AZURE_VM_SSH_PRIVATE_KEY` | Private key for the deployment user. |
-   | `AZURE_VM_SSH_KNOWN_HOSTS` | Verified SSH host-key entry for the VM. |
-
-The workflow syncs the source while preserving the VM's `.env`, validates Caddy, rebuilds the app, waits for the services to become healthy, and applies the file-list index migration. It checks that UI files in the running container and responses from selected public routes match the commit. For deployment logs, run `docker compose logs --tail=100 caddy app` from `/opt/gocloudstorage`.
+Run `bash deploy/gcp.sh` on a fresh Ubuntu or Debian VM with a public IPv4. The [GCP setup guide](docs/gcp.md) covers the initial deployment and optional GitHub Actions setup. Compose runs MinIO on the same VM, creates a private bucket and an app account, and keeps objects in the `minio_data` volume. No external storage credentials or AIStor license file are needed for this configuration.
 
 ## Tests
 
